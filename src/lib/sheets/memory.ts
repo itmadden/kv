@@ -189,6 +189,12 @@ function applyRequest(state: MemState, req: SheetsRequest): BatchUpdateReply {
     s.rowCount = Math.max(s.rowCount, r);
     return {};
   }
+  if ("appendDimension" in req) {
+    const s = getSheet(state, req.appendDimension.sheetId);
+    if (req.appendDimension.dimension === "ROWS") s.rowCount += req.appendDimension.length;
+    else s.columnCount += req.appendDimension.length;
+    return {};
+  }
   if ("updateCells" in req) {
     const { start, rows } = req.updateCells;
     const s = getSheet(state, start.sheetId);
@@ -196,6 +202,9 @@ function applyRequest(state: MemState, req: SheetsRequest): BatchUpdateReply {
       const r = start.rowIndex + i;
       if (r >= s.rowCount) throw new SheetsError(`Range exceeds grid limits. Max rows: ${s.rowCount}`, 400, false);
       const existing = s.rows[r] ?? [];
+      if (start.columnIndex + (row.values ?? []).length > s.columnCount) {
+        throw new SheetsError(`Range exceeds grid limits. Max columns: ${s.columnCount}`, 400, false);
+      }
       (row.values ?? []).forEach((c, j) => {
         existing[start.columnIndex + j] = cellToValue(c);
       });

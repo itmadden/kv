@@ -193,13 +193,18 @@ async function doEnsureSchema() {
   const t = (cachedTables ??= makeTables());
   const sheets = await listSheets(true);
   const reqs: SheetsRequest[] = [];
-  const headerChecks: { title: string; sheetId: number; header: string[] }[] = [];
+  const headerChecks: { title: string; sheetId: number; header: string[]; columnCount: number }[] = [];
   for (const table of Object.values(t)) {
     const existing = sheets.find((s) => s.title === table.def.title);
     if (!existing) {
       reqs.push(...addSheetRequests({ sheetId: randomSheetId(), title: table.def.title, header: table.header }));
     } else {
-      headerChecks.push({ title: table.def.title, sheetId: existing.sheetId, header: table.header });
+      headerChecks.push({
+        title: table.def.title,
+        sheetId: existing.sheetId,
+        header: table.header,
+        columnCount: existing.columnCount,
+      });
     }
   }
   if (headerChecks.length) {
@@ -211,6 +216,11 @@ async function doEnsureSchema() {
       const current = (values[i][0] ?? []).map(String);
       const matches = h.header.every((c, j) => current[j] === c);
       if (!matches) {
+        if (h.columnCount < h.header.length) {
+          reqs.push({
+            appendDimension: { sheetId: h.sheetId, dimension: "COLUMNS", length: h.header.length - h.columnCount },
+          });
+        }
         reqs.push({
           updateCells: {
             start: { sheetId: h.sheetId, rowIndex: 0, columnIndex: 0 },

@@ -44,6 +44,7 @@ export type SheetsRequest =
       };
     }
   | { appendCells: { sheetId: number; rows: RowData[]; fields: string } }
+  | { appendDimension: { sheetId: number; dimension: "ROWS" | "COLUMNS"; length: number } }
   | {
       updateCells: {
         start: { sheetId: number; rowIndex: number; columnIndex: number };
