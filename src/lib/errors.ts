@@ -5,6 +5,7 @@ export type ErrorCode =
   | "unauthorized"
   | "forbidden"
   | "not_found"
+  | "database_not_found"
   | "conflict"
   | "version_mismatch"
   | "already_exists"
@@ -21,6 +22,7 @@ const STATUS: Record<ErrorCode, number> = {
   unauthorized: 401,
   forbidden: 403,
   not_found: 404,
+  database_not_found: 404,
   conflict: 409,
   version_mismatch: 412,
   already_exists: 412,

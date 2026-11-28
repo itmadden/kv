@@ -6,6 +6,7 @@ import {
   rowOf,
   columnLetter,
   type CellValue,
+  type SheetsRequest,
 } from "@/lib/sheets";
 import { findSheet } from "./registry";
 import { Mutex } from "@/lib/util/mutex";
@@ -212,6 +213,48 @@ export class Table<T extends { id: string }> {
       );
       if (this.cache) this.cache.rows = this.cache.rows.filter((r) => !targets.includes(r));
       return targets.length;
+    });
+  }
+
+  /**
+   * Rewrites the tab keeping only records matching `keep`, removing empty
+   * rows. Records appended by other instances during the rewrite may be lost,
+   * so use only for maintenance of append-mostly tables (e.g. the audit log).
+   */
+  async rewrite(keep: (r: T) => boolean): Promise<{ kept: number; removed: number }> {
+    return this.mutex.run(async () => {
+      const [rows] = await getDriver().batchGet([this.range()]);
+      const records: T[] = [];
+      let lastRow = 0;
+      for (let r = 1; r < rows.length; r++) {
+        const rec = this.parse(rows[r] ?? []);
+        if (!rec) continue;
+        lastRow = r;
+        records.push(rec);
+      }
+      const kept = records.filter(keep);
+      const sheetId = await this.sheetId();
+      const empty = rowOf(this.columnNames.map(() => null));
+      const requests: SheetsRequest[] = [];
+      if (kept.length) {
+        requests.push({
+          updateCells: {
+            start: { sheetId, rowIndex: 1, columnIndex: 0 },
+            rows: kept.map((k) => rowOf(this.serialize(k))),
+            fields: "userEnteredValue",
+          },
+        });
+      } else if (lastRow >= 1) {
+        requests.push({ updateCells: { start: { sheetId, rowIndex: 1, columnIndex: 0 }, rows: [empty], fields: "userEnteredValue" } });
+      }
+      // Keep at least one non-frozen row (Google rejects deleting them all).
+      const start = 1 + Math.max(kept.length, 1);
+      if (lastRow + 1 > start) {
+        requests.push({ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: start, endIndex: lastRow + 1 } } });
+      }
+      if (requests.length) await getDriver().batchUpdate(requests);
+      this.cache = null;
+      return { kept: kept.length, removed: records.length - kept.length };
     });
   }
 }

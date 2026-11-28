@@ -49,6 +49,7 @@ import {
   setKey,
 } from "@/lib/services/kv";
 import type { Role } from "@/lib/store/schema";
+import { pruneAudit } from "@/lib/services/audit";
 
 async function ctx() {
   const s = await requireSession();
@@ -253,6 +254,17 @@ export async function deleteApiKeyAction(id: string) {
     const { principal, ip } = await ctx();
     await deleteApiKey(principal, id, ip);
     revalidatePath("/api-keys");
+  });
+}
+
+// ------------------------------------------------------------------- audit
+
+export async function pruneAuditAction(days: number) {
+  return run(async () => {
+    const { principal, ip } = await ctx();
+    const res = await pruneAudit(principal, days, ip);
+    revalidatePath("/audit");
+    return res;
   });
 }
 

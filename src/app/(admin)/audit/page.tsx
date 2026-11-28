@@ -7,6 +7,8 @@ import { PageHeader } from "@/components/app/page-header";
 import { TimeAgo } from "@/components/app/time-ago";
 import { requireSession } from "@/lib/auth/session";
 import { listAudit } from "@/lib/services/audit";
+import { hasScope } from "@/lib/auth/scopes";
+import { PruneButton } from "./prune-button";
 
 export const metadata: Metadata = { title: "Audit log" };
 
@@ -27,7 +29,11 @@ export default async function AuditPage({ searchParams }: PageProps<"/audit">) {
 
   return (
     <>
-      <PageHeader title="Audit log" description="Administrative and security events (data reads/writes are not logged)." />
+      <PageHeader
+        title="Audit log"
+        description="Administrative and security events (data reads/writes are not logged). Newest 200 shown."
+        actions={hasScope(principal.scopes, "admin") && <PruneButton />}
+      />
       <div className="mb-4 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <Link key={f.value} href={f.value ? `/audit?action=${f.value}` : "/audit"}>

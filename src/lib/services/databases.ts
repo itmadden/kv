@@ -82,7 +82,7 @@ export async function findDatabase(slug: string): Promise<DatabaseRecord> {
   const t = await tables();
   let db = await t.databases.find((d) => d.slug === slug);
   if (!db) db = await t.databases.find((d) => d.slug === slug, { fresh: true });
-  if (!db) throw new AppError("not_found", `Database "${slug}" not found`);
+  if (!db) throw new AppError("database_not_found", `Database "${slug}" not found`);
   return db;
 }
 
@@ -97,13 +97,13 @@ export async function listDatabases(principal: Principal): Promise<DatabaseView[
 
 export async function getDatabase(principal: Principal, slug: string): Promise<DatabaseView> {
   const db = await findDatabase(slug);
-  if (!canSeeDatabase(principal.scopes, slug)) throw new AppError("not_found", `Database "${slug}" not found`);
+  if (!canSeeDatabase(principal.scopes, slug)) throw new AppError("database_not_found", `Database "${slug}" not found`);
   return toView(db);
 }
 
 export async function getDatabaseStats(principal: Principal, slug: string, consistent = false) {
   const db = await findDatabase(slug);
-  if (!canSeeDatabase(principal.scopes, slug)) throw new AppError("not_found", `Database "${slug}" not found`);
+  if (!canSeeDatabase(principal.scopes, slug)) throw new AppError("database_not_found", `Database "${slug}" not found`);
   return engineFor(db).stats({ consistent });
 }
 
@@ -183,7 +183,7 @@ export async function updateDatabase(
     ...(data.cacheTtlMs !== undefined ? { cache_ttl_ms: data.cacheTtlMs } : {}),
     updated_at: new Date().toISOString(),
   });
-  if (!next) throw new AppError("not_found", `Database "${slug}" not found`);
+  if (!next) throw new AppError("database_not_found", `Database "${slug}" not found`);
   engineFor(next);
   await audit(principal, "database.update", slug, data, ip);
   return toView(next);

@@ -186,3 +186,24 @@ describe("databases & data access", () => {
     expect(await getKey(owner(), "t", "b/1", { consistent: true })).not.toBeNull();
   });
 });
+
+describe("audit retention", () => {
+  it("prunes old events and compacts the tab", async () => {
+    const { pruneAudit } = await import("@/lib/services/audit");
+    const t = await tables();
+    const old = new Date(Date.now() - 200 * 86400_000).toISOString();
+    await t.audit.appendBlind(
+      Array.from({ length: 5 }, (_, i) => ({ id: `old${i}`, ts: old, actor: "x", action: "a", target: "", ip: "", details: null })),
+    );
+    await t.audit.appendBlind([{ id: "new", ts: new Date().toISOString(), actor: "x", action: "b", target: "", ip: "", details: null }]);
+    const res = await pruneAudit(owner(), 90);
+    expect(res).toEqual({ kept: 1, removed: 5 });
+    const ids = (await t.audit.all({ fresh: true })).map((r) => r.id);
+    expect(ids).toContain("new");
+    expect(ids.some((i) => i.startsWith("old"))).toBe(false);
+    const sheet = (await driver.listSheets()).find((s) => s.title === "_audit")!;
+    expect(sheet.rowCount).toBeLessThanOrEqual(4);
+    const viewer: Principal = { kind: "user", id: "v", username: "v", role: "viewer", scopes: roleScopes("viewer") };
+    await expect(pruneAudit(viewer, 90)).rejects.toMatchObject({ code: "forbidden" });
+  });
+});

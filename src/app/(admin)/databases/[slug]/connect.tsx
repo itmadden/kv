@@ -39,25 +39,28 @@ curl -X POST "${base}/batch" \\
         {"op": "incr", "key": "count"}
       ]}'`;
 
-  const ts = `const KV = "${base}";
-const headers = { Authorization: \`Bearer \${process.env.KV_KEY}\`, "Content-Type": "application/json" };
+  const ts = `// Copy sdk/sheetkv.ts from the SheetKV repository into your project.
+import { SheetKV } from "./sheetkv";
 
-export async function kvGet<T>(key: string): Promise<T | null> {
-  const res = await fetch(\`\${KV}/keys/\${encodeURIComponent(key)}\`, { headers });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error((await res.json()).error.message);
-  return (await res.json()).value as T;
-}
+const kv = new SheetKV({ url: "${origin}", apiKey: process.env.KV_KEY! });
+const db = kv.db("${slug}");
 
-export async function kvSet(key: string, value: unknown, opts: { ttl?: number; ifVersion?: number } = {}) {
-  const res = await fetch(\`\${KV}/keys/\${encodeURIComponent(key)}\`, {
-    method: "PUT",
-    headers,
-    body: JSON.stringify({ value, ...opts }),
-  });
-  if (!res.ok) throw new Error((await res.json()).error.message);
-  return res.json(); // { key, value, version, ... }
-}`;
+await db.set("users/42", { name: "Ada" }, { ttl: 86_400 });
+const user = await db.get<{ name: string }>("users/42"); // null if missing
+
+await db.incr("visits");
+
+// Optimistic concurrency
+const entry = await db.getEntry("users/42");
+if (entry) await db.set("users/42", { ...entry.value as object, admin: true }, { ifVersion: entry.version });
+
+// All-or-nothing
+await db.transaction([
+  { op: "set", key: "orders/1", value: { total: 10 }, ifVersion: 0 },
+  { op: "incr", key: "orders/count" },
+]);
+
+for await (const e of db.entries({ prefix: "users/" })) console.log(e.key, e.value);`;
 
   return (
     <div className="grid gap-4">
@@ -75,7 +78,7 @@ export async function kvSet(key: string, value: unknown, opts: { ttl?: number; i
           <Tabs defaultValue="curl">
             <TabsList>
               <TabsTrigger value="curl">curl</TabsTrigger>
-              <TabsTrigger value="ts">TypeScript</TabsTrigger>
+              <TabsTrigger value="ts">TypeScript SDK</TabsTrigger>
             </TabsList>
             <TabsContent value="curl" className="mt-3">
               <Snippet code={curl} />

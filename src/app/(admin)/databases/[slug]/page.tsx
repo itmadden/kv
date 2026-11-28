@@ -24,7 +24,7 @@ export default async function DatabasePage({ params, searchParams }: PageProps<"
   const sp = await searchParams;
   const { principal } = await requireSession();
   const db = await getDatabase(principal, slug).catch((e) => {
-    if (isAppError(e) && e.code === "not_found") notFound();
+    if (isAppError(e) && e.code === "database_not_found") notFound();
     throw e;
   });
   const stats = await getDatabaseStats(principal, slug);

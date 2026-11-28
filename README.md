@@ -56,7 +56,7 @@ Copy `.env.example` to `.env.local` and fill in:
 pnpm install
 pnpm dev:memory   # no Google credentials needed; data in .kv-memory.json
 pnpm dev          # against Google Sheets (needs .env.local)
-pnpm test         # engine + scope tests
+pnpm test         # engine, Google driver (fake REST server), services, HTTP API + SDK
 ```
 
 Open http://localhost:3000 — you'll be sent to `/setup` to create the first owner account.
@@ -88,6 +88,43 @@ curl -X POST "$URL/api/v1/databases/app/batch" -H "Authorization: Bearer $KV_KEY
   -H "Content-Type: application/json" \
   -d '{"atomic": true, "ops": [{"op":"set","key":"a","value":1,"ifVersion":0},{"op":"incr","key":"n"}]}'
 ```
+
+### TypeScript client
+
+[`sdk/sheetkv.ts`](sdk/sheetkv.ts) is a dependency-free single-file client (Node 18+, Bun, Deno,
+browsers, edge). Copy it into your project:
+
+```ts
+import { SheetKV } from "./sheetkv";
+
+const kv = new SheetKV({ url: "https://kv.example.com", apiKey: process.env.KV_KEY! });
+const app = kv.db("app");
+
+await app.set("users/42", { name: "Ada" }, { ttl: 3600 });
+const ada = await app.get<{ name: string }>("users/42");   // null if missing
+await app.incr("visits");
+await app.transaction([
+  { op: "set", key: "orders/1", value: { total: 10 }, ifVersion: 0 },
+  { op: "incr", key: "orders/count" },
+]);
+for await (const entry of app.entries({ prefix: "users/" })) console.log(entry.key, entry.value);
+```
+
+It retries `429`/`503` responses with backoff and throws `SheetKVError` (`status`, `code`) otherwise.
+
+### Error codes
+
+| Status | `error.code`                                          |
+| ------ | ----------------------------------------------------- |
+| 400    | `bad_request`, `invalid_key`, `invalid_value`         |
+| 401    | `unauthorized`                                        |
+| 403    | `forbidden` (missing scope)                           |
+| 404    | `not_found` (key), `database_not_found`               |
+| 409    | `conflict`, `not_a_number`                            |
+| 412    | `version_mismatch`, `already_exists`                  |
+| 413    | `payload_too_large`                                   |
+| 429    | `rate_limited` (Google quota; honour `Retry-After`)   |
+| 503    | `unavailable` (Sheets error or compaction in progress) |
 
 ## Consistency & limits
 
