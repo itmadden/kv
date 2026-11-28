@@ -207,3 +207,36 @@ describe("audit retention", () => {
     await expect(pruneAudit(viewer, 90)).rejects.toMatchObject({ code: "forbidden" });
   });
 });
+
+describe("concurrent bootstrap", () => {
+  it("survives two instances creating the schema at the same time", async () => {
+    driver.latencyMs = 15;
+    // Resetting mid-flight starts a second, concurrent bootstrap, like two
+    // route bundles or two serverless instances cold-starting together.
+    await Promise.all([
+      tables(),
+      (async () => {
+        resetSchemaCache();
+        return tables();
+      })(),
+    ]);
+    driver.latencyMs = 0;
+    resetSchemaCache();
+    invalidateSheetList();
+    const t = await tables();
+    const meta = await t.meta.all({ fresh: true });
+    expect(meta.some((m) => m.id === "schema_version")).toBe(true);
+    const titles = (await driver.listSheets()).map((s) => s.title);
+    expect(new Set(titles).size).toBe(titles.length);
+  });
+
+  it("repairs a _meta tab that was created but never filled", async () => {
+    await tables();
+    const t = await tables();
+    await t.meta.removeWhere(() => true);
+    resetSchemaCache();
+    invalidateSheetList();
+    const t2 = await tables();
+    expect((await t2.meta.all({ fresh: true })).some((m) => m.id === "schema_version")).toBe(true);
+  });
+});

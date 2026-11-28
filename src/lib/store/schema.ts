@@ -1,5 +1,5 @@
 import "server-only";
-import { getDriver, rowOf, type SheetsRequest } from "@/lib/sheets";
+import { getDriver, isSheetsError, rowOf, type SheetsRequest } from "@/lib/sheets";
 import { Table } from "./table";
 import { addSheetRequests, invalidateSheetList, listSheets, randomSheetId } from "./registry";
 
@@ -189,7 +189,7 @@ export function ensureSchema(): Promise<void> {
   return schemaPromise;
 }
 
-async function doEnsureSchema() {
+async function doEnsureSchema(attempt = 0): Promise<void> {
   const t = (cachedTables ??= makeTables());
   const sheets = await listSheets(true);
   const reqs: SheetsRequest[] = [];
@@ -207,10 +207,13 @@ async function doEnsureSchema() {
       });
     }
   }
+  const metaExists = sheets.some((s) => s.title === t.meta.def.title);
   if (headerChecks.length) {
-    // Migrate headers if columns were added in a newer version of the app.
+    // Migrate headers if columns were added in a newer version of the app,
+    // and check the _meta rows in the same read.
     const driver = getDriver();
     const ranges = headerChecks.map((h) => `'${h.title}'!1:1`);
+    if (metaExists) ranges.push(`'${t.meta.def.title}'!A1:B`);
     const values = await driver.batchGet(ranges);
     headerChecks.forEach((h, i) => {
       const current = (values[i][0] ?? []).map(String);
@@ -230,18 +233,32 @@ async function doEnsureSchema() {
         });
       }
     });
+    if (metaExists) {
+      const metaRows = values[values.length - 1];
+      if (metaRows.some((r) => r?.[0] === "schema_version")) metaWritten = true;
+    }
   }
   if (reqs.length) {
-    await getDriver().batchUpdate(reqs);
+    try {
+      await getDriver().batchUpdate(reqs);
+    } catch (e) {
+      // Another instance may have created the same tabs concurrently.
+      invalidateSheetList();
+      if (attempt < 2 && isSheetsError(e) && /already exists/i.test(e.message)) return doEnsureSchema(attempt + 1);
+      throw e;
+    }
     invalidateSheetList();
   }
-  if (!sheets.some((s) => s.title === t.meta.def.title)) {
+  if (!metaWritten) {
     await t.meta.appendBlind([
       { id: "schema_version", value: String(SCHEMA_VERSION) },
       { id: "created_at", value: new Date().toISOString() },
     ]);
+    metaWritten = true;
   }
 }
+
+let metaWritten = false;
 
 /** Access system tables, ensuring the schema exists first. */
 export async function tables(): Promise<Tables> {
@@ -252,5 +269,6 @@ export async function tables(): Promise<Tables> {
 /** For tests: drop cached state. */
 export function resetSchemaCache() {
   schemaPromise = null;
+  metaWritten = false;
   cachedTables = undefined;
 }

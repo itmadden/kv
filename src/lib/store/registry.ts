@@ -7,29 +7,39 @@ import { getDriver, rowOf, type SheetInfo, type SheetsRequest } from "@/lib/shee
 const g = globalThis as unknown as {
   __kvSheetList?: { at: number; sheets: SheetInfo[] } | null;
   __kvSheetListPromise?: Promise<SheetInfo[]> | null;
+  __kvSheetListStartedAt?: number;
+  __kvSheetListInvalidatedAt?: number;
 };
 
 const TTL_MS = 60_000;
 
 export async function listSheets(fresh = false): Promise<SheetInfo[]> {
+  const now = Date.now();
   const cached = g.__kvSheetList;
-  if (!fresh && cached && Date.now() - cached.at < TTL_MS) return cached.sheets;
-  if (!g.__kvSheetListPromise) {
-    g.__kvSheetListPromise = getDriver()
+  if (!fresh && cached && now - cached.at < TTL_MS) return cached.sheets;
+  // A fresh read may only join an in-flight request that started after it was
+  // asked for; an older one may predate tabs we just created.
+  const inFlightUsable = g.__kvSheetListPromise && (!fresh || (g.__kvSheetListStartedAt ?? 0) >= now);
+  if (!inFlightUsable) {
+    g.__kvSheetListStartedAt = now;
+    const p: Promise<SheetInfo[]> = getDriver()
       .listSheets()
       .then((sheets) => {
-        g.__kvSheetList = { at: Date.now(), sheets };
+        // Don't let a response that started before an invalidation repopulate the cache.
+        if (now >= (g.__kvSheetListInvalidatedAt ?? 0)) g.__kvSheetList = { at: Date.now(), sheets };
         return sheets;
       })
       .finally(() => {
-        g.__kvSheetListPromise = null;
+        if (g.__kvSheetListPromise === p) g.__kvSheetListPromise = null;
       });
+    g.__kvSheetListPromise = p;
   }
-  return g.__kvSheetListPromise;
+  return g.__kvSheetListPromise!;
 }
 
 export function invalidateSheetList() {
   g.__kvSheetList = null;
+  g.__kvSheetListInvalidatedAt = Date.now();
 }
 
 export async function findSheet(title: string): Promise<SheetInfo | undefined> {

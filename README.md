@@ -57,6 +57,7 @@ pnpm install
 pnpm dev:memory   # no Google credentials needed; data in .kv-memory.json
 pnpm dev          # against Google Sheets (needs .env.local)
 pnpm test         # engine, Google driver (fake REST server), services, HTTP API + SDK
+KV_LIVE_TEST=1 pnpm vitest run test/google-live.test.ts   # against the real spreadsheet in .env.local
 ```
 
 Open http://localhost:3000 — you'll be sent to `/setup` to create the first owner account.
