@@ -402,7 +402,7 @@ export async function signOutEverywhere(user: UserRecord, ip: string) {
 export async function listUsers(p: Principal): Promise<PublicUser[]> {
   requireGlobal(p, "users:read");
   const t = await tables();
-  const users = await t.users.all({ fresh: true });
+  const users = await t.users.all();
   return Promise.all(users.sort((a, b) => a.username.localeCompare(b.username)).map(toPublic));
 }
 

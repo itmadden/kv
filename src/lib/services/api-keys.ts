@@ -50,7 +50,7 @@ export function toKeyView(k: ApiKeyRecord): ApiKeyView {
 export async function listApiKeys(p: Principal): Promise<ApiKeyView[]> {
   requireGlobal(p, "keys:read");
   const t = await tables();
-  return (await t.apiKeys.all({ fresh: true }))
+  return (await t.apiKeys.all())
     .map(toKeyView)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }

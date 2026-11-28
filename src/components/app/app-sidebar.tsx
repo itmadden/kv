@@ -89,7 +89,8 @@ export function AppSidebar({ user, databases, canManageUsers }: Props) {
                   <SidebarMenuButton
                     isActive={isActive(item.href)}
                     tooltip={item.label}
-                    render={<Link href={item.href} />}
+                    // Prefetch the full page (including data) so navigation is instant.
+                    render={<Link href={item.href} prefetch />}
                   >
                     <item.icon />
                     <span>{item.label}</span>

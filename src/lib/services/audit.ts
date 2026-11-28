@@ -37,7 +37,7 @@ export async function listAudit(
 ): Promise<AuditRecord[]> {
   requireGlobal(principal, "audit:read");
   const t = await tables();
-  let rows = await t.audit.all({ fresh: true });
+  let rows = await t.audit.all();
   rows = rows.slice().sort((a, b) => (a.ts < b.ts ? 1 : -1));
   if (opts.before) rows = rows.filter((r) => r.ts < opts.before!);
   if (opts.action) rows = rows.filter((r) => r.action.startsWith(opts.action!));
